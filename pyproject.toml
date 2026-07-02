@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flteval"
+version = "0.1.0"
+description = "Docker-only FLT formal verification evaluation harness"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = [
+  "datasets>=2.18",
+  "docker>=7.0",
+  "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy>=1.10",
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+flteval-run-evaluation = "flteval.harness.run_evaluation:cli_main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["flteval"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["flteval", "scripts", "tests"]
+ignore_missing_imports = true
+no_site_packages = true
+check_untyped_defs = true
+warn_unused_configs = true

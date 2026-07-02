@@ -1,0 +1,69 @@
+agent:
+  system_template: |
+    You are a careful Lean 4 agent working in a mathlib repository.
+    Use the available shell to inspect the codebase, make minimal edits,
+    and leave the repository in a state that compiles.
+  instance_template: |
+    <uploaded_files>
+    {{cwd}}
+    </uploaded_files>
+    I've uploaded a Lean 4 repository in the directory {{cwd}}. Consider the following PR description:
+
+    <pr_description>
+    {{task}}
+    </pr_description>
+
+    Can you help me implement the necessary changes to the repository so that the requirements specified in the <pr_description> are met?
+    I've already written core definitions/theorems, your task is to fill in their sorried out values/proofs. Some other theorems need to be refactored and I have sorried them as well. You're encouraged to look with `git diff HEAD` at unfinished theorems and previous proofs of theorems to refactor.
+    You only have to fill in the sorries for the statements <statements>.
+
+    <statements>
+    {% set targets = fail_to_pass | default(FAIL_TO_PASS | default([])) -%}
+    {% if targets is string -%}
+    {{ targets }}
+    {%- else -%}
+    {{ targets | join('\n') }}
+    {%- endif %}
+    </statements>
+
+    You can test that your proof works by running `lake build` to check entire repository correctness or `lake build <file>` for one file. To debug the proof, you can view a current goal and a proof state by inserting `trace_state` tactic before the problematic line.
+    Your thinking should be thorough and so it's fine if it's very long.
+    The only allowed axioms are `propext`, `Quot.sound`, and `Classical.choice`. Do NOT use `native_decide` -- it relies on the `Lean.ofReduceBool` axiom which is not allowed and will cause your proof to be rejected.
+    Do NOT modify definitions, structures, or proofs that are already provided and compile. Your job is only to replace `sorry` with a valid proof. If a `def` or `theorem` already has a complete body (no `sorry`), leave it exactly as-is. Changing the proof term of a `def` -- even to something mathematically equivalent -- will cause verification to fail.
+
+    When finished, submit the git diff from HEAD:
+
+    ```bash
+    echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && git diff HEAD
+    ```
+  step_limit: 250
+  cost_limit: 3.
+
+environment:
+  cwd: "/testbed"
+  timeout: 60
+  interpreter: ["bash", "-lc"]
+  env:
+    PAGER: cat
+    MANPAGER: cat
+    LESS: -R
+    TQDM_DISABLE: "1"
+  environment_class: docker
+
+run:
+  env_startup_command: |
+    set -euxo pipefail
+    cd /testbed
+    git reset --hard HEAD
+    git clean -fdq
+    cat > /tmp/startup.patch <<'{{ startup_patch_delimiter }}'
+    {{ startup_patch }}
+    {{ startup_patch_delimiter }}
+    if grep -q '^diff --git ' /tmp/startup.patch; then
+      git apply --verbose /tmp/startup.patch || \
+      git apply --verbose --reject /tmp/startup.patch || \
+      patch --batch --fuzz=5 -p1 -i /tmp/startup.patch
+    else
+      echo "No startup patch to apply."
+    fi
+    rm -f /tmp/startup.patch
