@@ -46,10 +46,6 @@ def extract_filename_from_block(block: str) -> str:
     return filename.removesuffix(".olean").removeprefix("./")
 
 
-def remove_filename_from_theorem_name(full_name: str, filename: str) -> str:
-    return full_name.removeprefix(filename).removeprefix(".lean").removeprefix("/")
-
-
 def parse_statement_log(statement_log: str) -> Statement:
     lines = [line.strip() for line in statement_log.strip().splitlines() if line.strip()]
     axiom_indices = [i for i, line in enumerate(lines) if line.startswith("#[")]
@@ -123,9 +119,12 @@ def parse_lake_build_exit_codes(log: str) -> dict[str, int]:
 
 
 def parse_log_safe_verify(log: str, test_spec: LeanTestSpec) -> dict[str, str]:
-    parts = log.split(">>>>>START OF TARGET COMPARISON")
     all_theorems = test_spec.PASS_TO_PASS + test_spec.FAIL_TO_PASS
-    if len(parts) < 2:
+    _, target_start, rest = log.partition(">>>>>START OF TARGET COMPARISON")
+    target_comparison_block, target_end, rest = rest.partition(">>>>>END OF TARGET COMPARISON")
+    _, agent_start, rest = rest.partition(">>>>>START OF NEW AGENT FILE CHECK")
+    agent_only_block, agent_end, _ = rest.partition(">>>>>END OF NEW AGENT FILE CHECK")
+    if not (target_start and target_end and agent_start and agent_end):
         return {full_name: TestStatus.FAILED for full_name in all_theorems}
 
     build_exit_codes = parse_lake_build_exit_codes(log)
@@ -146,7 +145,12 @@ def parse_log_safe_verify(log: str, test_spec: LeanTestSpec) -> dict[str, str]:
             "This indicates a data bug: the target patch should always compile."
         )
 
-    target_comparison_block = parts[1].strip().split(">>>>>END OF TARGET COMPARISON")[0].strip()
+    theorems_by_file: dict[str, dict[str, str]] = {}
+    for full_name in all_theorems:
+        file_stem, separator, theorem_name = full_name.partition(".lean/")
+        if separator:
+            theorems_by_file.setdefault(file_stem, {})[full_name] = theorem_name
+
     test_status_map: dict[str, str] = {}
     submission_blocks = target_comparison_block.split("------------------")[1:]
     assert len(submission_blocks) % 2 == 0, len(submission_blocks)
@@ -155,34 +159,19 @@ def parse_log_safe_verify(log: str, test_spec: LeanTestSpec) -> dict[str, str]:
         target_filename = extract_filename_from_block(target_block)
         agent_filename = extract_filename_from_block(agent_block)
         assert target_filename == agent_filename, (target_filename, agent_filename)
-        filename_full_names = [
-            full_name
-            for full_name in all_theorems
-            if full_name.startswith(target_filename)
-        ]
-        filename_theorems_to_pass = [
-            remove_filename_from_theorem_name(full_name, target_filename)
-            for full_name in filename_full_names
-        ]
+        file_theorems = theorems_by_file.get(target_filename, {})
         theorem_map = parse_single_file_target_and_agent_safe_verify(
             target_log=target_block,
             agent_log=agent_block,
-            theorems_to_pass=filename_theorems_to_pass,
+            theorems_to_pass=list(file_theorems.values()),
         )
-        for full_name in filename_full_names:
-            theorem_name = remove_filename_from_theorem_name(full_name, target_filename)
+        for full_name, theorem_name in file_theorems.items():
             assert theorem_name in theorem_map, (theorem_map, theorem_name)
             test_status_map[full_name] = theorem_map[theorem_name]
 
     for full_name in all_theorems:
         test_status_map.setdefault(full_name, TestStatus.FAILED)
 
-    agent_only_block = (
-        log.split(">>>>>START OF NEW AGENT FILE CHECK")[1]
-        .strip()
-        .split(">>>>>END OF NEW AGENT FILE CHECK")[0]
-        .strip()
-    )
     had_problem = False
     for block in agent_only_block.split("------------------")[1:]:
         had_problem = had_problem or not parse_single_file_agent_safe_verify(block)
