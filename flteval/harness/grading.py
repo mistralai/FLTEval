@@ -52,12 +52,10 @@ def get_logs_eval(test_spec: LeanTestSpec, log_fp: str | Path) -> tuple[dict[str
     bad_codes = [code for code in [APPLY_PATCH_FAIL, RESET_FAILED, TESTS_ERROR, TESTS_TIMEOUT] if code in content]
     if bad_codes:
         return {}, False
-    if START_TEST_OUTPUT in content and END_TEST_OUTPUT not in content:
-        content = content.split(START_TEST_OUTPUT, maxsplit=1)[1]
-        return MAP_PARSER_BY_NAME["safe_verify"](content, test_spec), True
-    if not (START_TEST_OUTPUT in content and END_TEST_OUTPUT in content):
+    _, start, output = content.partition(START_TEST_OUTPUT)
+    content, end, _ = output.partition(END_TEST_OUTPUT)
+    if not start or not end:
         return {}, False
-    content = content.split(START_TEST_OUTPUT, maxsplit=1)[1]
     return MAP_PARSER_BY_NAME["safe_verify"](content, test_spec), True
 
 
