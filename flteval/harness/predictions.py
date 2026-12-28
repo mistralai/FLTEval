@@ -11,6 +11,8 @@ from flteval.harness.dataset import load_flt_dataset
 def normalize_prediction(prediction: dict[str, Any], instance_id: str | None = None) -> dict[str, str]:
     pred = dict(prediction)
     if instance_id is not None:
+        if KEY_INSTANCE_ID in pred and str(pred[KEY_INSTANCE_ID]) != str(instance_id):
+            raise ValueError(f"Prediction key {instance_id!r} conflicts with its instance_id")
         pred.setdefault(KEY_INSTANCE_ID, instance_id)
     if KEY_INSTANCE_ID not in pred:
         raise ValueError("Prediction is missing instance_id")
