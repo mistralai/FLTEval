@@ -48,13 +48,18 @@ def make_run_report(
             continue
         try:
             report = json.loads(report_file.read_text())
-            completed_ids.add(instance_id)
-            if report[instance_id]["resolved"]:
-                resolved_ids.add(instance_id)
-            else:
-                unresolved_ids.add(instance_id)
-        except (json.JSONDecodeError, KeyError):
+            resolved = report[instance_id]["resolved"]
+        except (json.JSONDecodeError, KeyError, TypeError):
             error_ids.add(instance_id)
+            continue
+        if not isinstance(resolved, bool):
+            error_ids.add(instance_id)
+            continue
+        completed_ids.add(instance_id)
+        if resolved:
+            resolved_ids.add(instance_id)
+        else:
+            unresolved_ids.add(instance_id)
 
     dataset_ids = {instance[KEY_INSTANCE_ID] for instance in full_dataset}
     submitted_ids = set(predictions) & dataset_ids

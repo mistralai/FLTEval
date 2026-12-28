@@ -4,6 +4,29 @@ from flteval.harness.constants import KEY_MODEL, KEY_PREDICTION, LOG_REPORT, RUN
 from flteval.harness.reporting import make_run_report
 
 
+def test_malformed_reports_are_errors_only(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    payloads = {
+        "missing": {"missing": {}},
+        "null": None,
+        "string": {"string": {"resolved": "false"}},
+        "valid": {"valid": {"resolved": False}},
+    }
+    predictions = {}
+    for key, payload in payloads.items():
+        predictions[key] = {KEY_MODEL: "demo", KEY_PREDICTION: "diff"}
+        path = RUN_EVALUATION_LOG_DIR / "run" / "demo" / key
+        path.mkdir(parents=True)
+        (path / LOG_REPORT).write_text(json.dumps(payload))
+
+    instances = [{"instance_id": key} for key in payloads]
+    report = json.loads(make_run_report(predictions, instances, "run", tmp_path).read_text())
+    assert report["error_ids"] == ["missing", "null", "string"]
+    assert report["completed_ids"] == ["valid"]
+    assert report["unresolved_ids"] == ["valid"]
+    assert report["resolved_ids"] == []
+
+
 def test_make_run_report_handles_empty_predictions(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     report_path = make_run_report(
